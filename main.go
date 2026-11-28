@@ -1,11 +1,13 @@
+// filename="amgenerator-main/main.go"
 package main
 
 import (
 	"flag"
-	"gopkg.in/yaml.v3"
 	"log"
 	"os"
 	"path/filepath"
+
+	"gopkg.in/yaml.v3"
 )
 
 type TlsConfig struct {
@@ -71,7 +73,6 @@ type Services struct {
 }
 
 func main() {
-
 	servicesFile := "./services.yaml"
 	routesDirectory := "./routes"
 	alertReceiversFile := "./am_receivers.yaml"
@@ -83,140 +84,115 @@ func main() {
 	var routes Routes
 
 	flag.StringVar(&servicesFile, "service-data", servicesFile, "Service Data")
-	flag.StringVar(&routesDirectory, "routes-directory", routesDirectory, "AM Routing confguration directory")
+	flag.StringVar(&routesDirectory, "routes-directory", routesDirectory, "AM Routing configuration directory")
 	flag.StringVar(&alertRoutesFile, "alert-routing-file", alertRoutesFile, "Alert Routes Configuration File")
 	flag.StringVar(&alertReceiversFile, "alert-receivers-file", alertReceiversFile, "Alert Receivers Configuration File")
 	flag.StringVar(&orphanAlertEmail, "orphanAlertEmail", orphanAlertEmail, "Unowned Alert Receiver Email Address")
 	flag.Parse()
 
 	services.getConf(servicesFile)
-
 	receivers.generateReceivers(orphanAlertEmail, services)
-
 	routes.generateRoutes(services)
 
-	if err := generateReceiversFile(routesDirectory, alertReceiversFile, &receivers); err != nil {
+	if err := writeYAMLfile(routesDirectory, alertReceiversFile, receivers); err != nil {
 		log.Fatal(err)
-		return
 	}
-	if err := generateRoutesFile(routesDirectory, alertRoutesFile, &routes); err != nil {
+	if err := writeYAMLfile(routesDirectory, alertRoutesFile, buildAMRoutes(routes)); err != nil {
 		log.Fatal(err)
-		return
 	}
 }
 
 func getUrl(c string) string {
 	//TODO
-	return (c)
+	return c
 }
 
 func (r *Receivers) generateReceivers(orphanAlertEmail string, services Services) *Receivers {
-
 	for service, serviceData := range services.Services {
 		if len(serviceData.AlertEmail) > 0 {
-
 			r.Receivers = append(r.Receivers, Receiver{
 				Name: "email:" + service,
-				EmailConfigs: []EmailConfig{
-					EmailConfig{
-						SendResolved: true,
-						To:           serviceData.AlertEmail}}})
+				EmailConfigs: []EmailConfig{{
+					SendResolved: true,
+					To:           serviceData.AlertEmail,
+				}},
+			})
 		}
 		if len(serviceData.WebhookUrl) > 0 {
 			r.Receivers = append(r.Receivers, Receiver{
 				Name: "webhook:" + service,
-				WebhookConfigs: []WebhookConfig{
-					WebhookConfig{
-						Url: getUrl(
-							serviceData.WebhookUrl),
-						SendResolved: true,
-						HttpConfig: HttpConfig{
-							TlsConfig: TlsConfig{
-								InsecureSkipVerify: serviceData.InsecureSkipVerify}}}}})
+				WebhookConfigs: []WebhookConfig{{
+					Url:          getUrl(serviceData.WebhookUrl),
+					SendResolved: true,
+					HttpConfig: HttpConfig{
+						TlsConfig: TlsConfig{InsecureSkipVerify: serviceData.InsecureSkipVerify},
+					},
+				}},
+			})
 		}
 	}
 
-	r.Receivers = append(r.Receivers, Receiver{Name: "email:default-receiver",
-		EmailConfigs: []EmailConfig{
-			EmailConfig{
-				SendResolved: true,
-				To:           orphanAlertEmail}}})
+	r.Receivers = append(r.Receivers, Receiver{
+		Name: "email:default-receiver",
+		EmailConfigs: []EmailConfig{{
+			SendResolved: true,
+			To:           orphanAlertEmail,
+		}},
+	})
 	return r
 }
 
 func (r *Routes) generateRoutes(services Services) *Routes {
-
 	for service, serviceData := range services.Services {
+		matcher := []string{"service=\"" + service + "\""}
 		if len(serviceData.AlertEmail) > 0 {
 			r.Routes = append(r.Routes, Route{
-				Matchers: []string{"service=\"" + service + "\""},
+				Matchers: matcher,
 				Receiver: "email:" + service,
-				Continue: len(serviceData.WebhookUrl) > 0})
+				Continue: len(serviceData.WebhookUrl) > 0,
+			})
 		}
 		if len(serviceData.WebhookUrl) > 0 {
 			r.Routes = append(r.Routes, Route{
-				Matchers: []string{"service=\"" + service + "\""},
-				Receiver: "webhook:" + service})
+				Matchers: matcher,
+				Receiver: "webhook:" + service,
+			})
 		}
 	}
 	return r
 }
 
-func (s *Services) getConf(servicesFile string) *Services {
-
-	yamlFile, err := os.ReadFile(servicesFile)
-	if err != nil {
-		log.Printf("yamlFile.Get err   #%v ", err)
-	}
-
-	if err := yaml.Unmarshal(yamlFile, s); err != nil {
-		log.Fatal(err)
-	}
-
-	if err != nil {
-		log.Fatalf("Unmarshal: %v", err)
-	}
-
-	return s
-}
-
-func generateReceiversFile(outputDir string, filename string, receivers *Receivers) error {
-	if err := os.MkdirAll(outputDir, 0777); err != nil {
-		return err
-	}
-
-	alertConfig, err := yaml.Marshal(receivers)
-	if err != nil {
-		return err
-	}
-
-	if err := os.WriteFile(filepath.Join(outputDir, filename), alertConfig, 0666); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func generateRoutesFile(outputDir string, filename string, routes *Routes) error {
-	if err := os.MkdirAll(outputDir, 0777); err != nil {
-		return err
-	}
-	alertConfig, err := yaml.Marshal(map[string]RootRoute{
-		"route": RootRoute{
+func buildAMRoutes(routes Routes) map[string]RootRoute {
+	return map[string]RootRoute{
+		"route": {
 			GroupBy:        []string{"alertname"},
 			GroupWait:      "30s",
 			GroupInterval:  "5m",
 			RepeatInterval: "1h",
 			Receiver:       "email:default-receiver",
-			Routes:         routes.Routes}})
+			Routes:         routes.Routes,
+		},
+	}
+}
 
+func (s *Services) getConf(servicesFile string) *Services {
+	yamlFile, err := os.ReadFile(servicesFile)
+	if err != nil {
+		log.Fatalf("read %s: %v", servicesFile, err)
+	}
+	if err := yaml.Unmarshal(yamlFile, s); err != nil {
+		log.Fatalf("unmarshal: %v", err)
+	}
+	return s
+}
+
+func writeYAMLfile(outputDir string, filename string, v interface{}) error {
+	if err := os.MkdirAll(outputDir, 0777); err != nil {
+		return err
+	}
+	data, err := yaml.Marshal(v)
 	if err != nil {
 		return err
 	}
-
-	if err := os.WriteFile(filepath.Join(outputDir, filename), alertConfig, 0666); err != nil {
-		return err
-	}
-
-	return nil
+	return os.WriteFile(filepath.Join(outputDir, filename), data, 0666)
 }
