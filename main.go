@@ -1,14 +1,16 @@
-// filename="amgenerator-main/main.go"
 package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
+
+const version = "0.0.1"
 
 type TlsConfig struct {
 	InsecureSkipVerify bool `yaml:"insecure_skip_verify"`
@@ -73,6 +75,7 @@ type Services struct {
 }
 
 func main() {
+	showVersion := false
 	servicesFile := "./services.yaml"
 	routesDirectory := "./routes"
 	alertReceiversFile := "./am_receivers.yaml"
@@ -83,12 +86,18 @@ func main() {
 	var receivers Receivers
 	var routes Routes
 
+	flag.BoolVar(&showVersion, "version", showVersion, "Print the version and exit")
 	flag.StringVar(&servicesFile, "service-data", servicesFile, "Service Data")
 	flag.StringVar(&routesDirectory, "routes-directory", routesDirectory, "AM Routing configuration directory")
 	flag.StringVar(&alertRoutesFile, "alert-routing-file", alertRoutesFile, "Alert Routes Configuration File")
 	flag.StringVar(&alertReceiversFile, "alert-receivers-file", alertReceiversFile, "Alert Receivers Configuration File")
 	flag.StringVar(&orphanAlertEmail, "orphanAlertEmail", orphanAlertEmail, "Unowned Alert Receiver Email Address")
 	flag.Parse()
+
+	if showVersion {
+		fmt.Printf("Version: %s\n", version)
+		return
+	}
 
 	services.getConf(servicesFile)
 	receivers.generateReceivers(orphanAlertEmail, services)
