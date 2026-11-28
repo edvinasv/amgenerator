@@ -1,3 +1,4 @@
+// filename="amgenerator-main/main.go"
 package main
 
 import (
@@ -96,7 +97,7 @@ func main() {
 	if err := writeYAMLfile(routesDirectory, alertReceiversFile, receivers); err != nil {
 		log.Fatal(err)
 	}
-	if err := writeYAMLfile(routesDirectory, alertRoutesFile, buildRootRoute(routes)); err != nil {
+	if err := writeYAMLfile(routesDirectory, alertRoutesFile, buildAMRoutes(routes)); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -161,7 +162,7 @@ func (r *Routes) generateRoutes(services Services) *Routes {
 	return r
 }
 
-func buildRootRoute(routes Routes) map[string]RootRoute {
+func buildAMRoutes(routes Routes) map[string]RootRoute {
 	return map[string]RootRoute{
 		"route": {
 			GroupBy:        []string{"alertname"},
